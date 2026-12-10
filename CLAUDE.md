@@ -72,7 +72,7 @@ Windows-only Django dependency): `.\.venv\Scripts\python.exe -m pip install -r r
 
 ## Admin 2FA
 
-`/admin/` requires a TOTP second factor for **every** staff account (django-otp 1.7.5 + qrcode 8.2,
+`/admin/` requires a TOTP second factor for **every** staff account (django-otp 1.8.0 + qrcode 8.2,
 app `admin_2fa/`, ported from the fleet reference Poker_server). Players see nothing of it.
 
 - **Wiring**: `"admin_2fa.apps.OTPAdminConfig"` *replaces* `"django.contrib.admin"` (it makes
