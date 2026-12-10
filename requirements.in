@@ -1,5 +1,5 @@
 Django>=6.1.4,<6.2
-chess>=1.11.2,<1.12
+chess>=2.0.0,<3
 psycopg[binary]>=3.3.10,<3.4
 gunicorn==27.0.1
 sentry-sdk>=3.0.1,<4
