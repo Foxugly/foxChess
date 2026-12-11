@@ -3,5 +3,5 @@ chess>=2.0.0,<3
 psycopg[binary]>=3.3.10,<3.4
 gunicorn==27.0.1
 sentry-sdk>=3.0.1,<4
-django-otp==1.8.0
+django-otp==1.8.1
 qrcode==8.2
