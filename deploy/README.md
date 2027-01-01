@@ -3,12 +3,13 @@
 Référence : `OPERATIONS.md` (dépôt `Foxugly/foxugly-ops`), §3.12 « nouveau site », et
 QuizOnline, l'implémentation de référence ; repris de Chronos pour la forme (Django rendu
 côté serveur). Port **8012**, gunicorn (WSGI : pas de WebSocket), base PostgreSQL 16 locale,
-application dans `/var/www/django_websites/foxChess` (la racine du dépôt est la racine Django).
+application dans `/srv/foxchess/foxChess` (la racine du dépôt est la racine Django).
 **Pas de Redis.**
 
 Ce qui est versionné ici et installé **par le déploiement**, depuis le blob git validé :
+(utilisateur Unix dédié `foxchess`, sans sudo ; fichiers statiques dans `/srv/foxchess/static`)
 unités `foxchess-*.service|timer`, `/usr/local/sbin/foxchess-env-fetch.sh`, vhost nginx.
-Ce qui s'installe **une fois, à la main, par root** : Stockfish, sudoers, base, dossiers, premier clone.
+Ce qui s'installe **une fois, à la main, par root** : Stockfish, base, puis `deploy/box-setup.sh` (utilisateur, dossiers, premier clone).
 
 ---
 
@@ -73,18 +74,13 @@ Facultatifs : `STOCKFISH_THREADS` (1), `STOCKFISH_HASH_MB` (16), `RETENTION_PART
 ## 5. Machine (root, une fois)
 
 ```bash
-install -d -o django -g www-data -m 750 /var/log/foxchess
+# Utilisateur, dossiers, premier clone, venv : relire le script, puis le lancer.
+curl -fsSL https://raw.githubusercontent.com/Foxugly/foxChess/main/deploy/box-setup.sh -o /root/foxchess-box-setup.sh
+bash /root/foxchess-box-setup.sh
 
-# Premier clone et environnement, en django (§3.11 : amorçage)
-sudo -u django bash -c 'umask 027; cd /var/www/django_websites && git clone https://github.com/Foxugly/foxChess.git'
-sudo -u django bash -c 'cd /var/www/django_websites/foxChess && /usr/bin/python3.14 -m venv .venv && .venv/bin/pip install --require-hashes --no-deps -r requirements.txt && .venv/bin/pip check'
-
-# Depuis le blob git validé, jamais par cp depuis l'arborescence de django (§3.10).
-cd /var/www/django_websites/foxChess
+# Depuis le blob git validé, jamais par cp depuis l'arborescence de l'application (§3.10).
+cd /srv/foxchess/foxChess
 G="git -c safe.directory=$PWD show HEAD:deploy"
-
-$G/sudoers/foxchess-deploy > /tmp/foxchess-deploy && visudo -cf /tmp/foxchess-deploy && install -o root -g root -m 0440 /tmp/foxchess-deploy /etc/sudoers.d/foxchess-deploy
-rm -f /tmp/foxchess-deploy; visudo -c
 
 $G/nginx/foxchess.foxugly.com.conf > /etc/nginx/sites-available/foxchess.foxugly.com
 ln -s /etc/nginx/sites-available/foxchess.foxugly.com /etc/nginx/sites-enabled/
@@ -97,11 +93,11 @@ git -c safe.directory=$PWD show HEAD:deploy/fetch-env-from-ssm.sh > /usr/local/s
 chown root:root /usr/local/sbin/foxchess-env-fetch.sh && chmod 0755 /usr/local/sbin/foxchess-env-fetch.sh
 systemctl daemon-reload
 systemctl enable --now foxchess-env-fetch.service
-sudo -u django bash deploy/ssm-deploy.sh      # migrate, collectstatic, restart
+sudo -u foxchess bash deploy/ssm-deploy.sh      # migrate, collectstatic
 systemctl enable --now foxchess-gunicorn.service foxchess-purge.timer
 
 # Un administrateur (e-mail seul, §3.16)
-sudo -u django bash -c 'cd /var/www/django_websites/foxChess && set -a && . /run/foxchess/.env && .venv/bin/python manage.py createsuperuser'
+sudo -u foxchess bash -c 'cd /srv/foxchess/foxChess && set -a && . /run/foxchess/.env && .venv/bin/python manage.py createsuperuser'
 ```
 
 Rotation d'un secret : `systemctl restart foxchess-env-fetch` **puis** `systemctl restart foxchess-gunicorn`.
@@ -114,6 +110,6 @@ Rotation d'un secret : `systemctl restart foxchess-env-fetch` **puis** `systemct
 - `OPERATIONS.md` : ligne d'inventaire (§2), port 8012 pris (§3.4, prochain libre **8013**),
   ligne dans la table des rôles (§3.11) ; `~/.claude/CLAUDE.md` : ligne du tableau de la flotte.
 - Vérifications §3.12 : `/health/` 200 ;
-  `sudo find /var/www/django_websites/foxChess ! -type l \( -perm /020 -o -perm /004 \)` vide ;
-  `sudo -l -U django` ne montre que les autorisations attendues ;
+  `sudo find /srv/foxchess/foxChess ! -type l \( -perm /020 -o -perm /004 \)` vide ;
+  `sudo -l -U foxchess` ne montre aucune autorisation ;
   `systemctl list-timers foxchess-purge.timer` planifié.

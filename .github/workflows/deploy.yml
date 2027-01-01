@@ -54,31 +54,32 @@ jobs:
           # un succès dès que le chown final réussissait. `sh` (dash) : pas de pipefail.
           #   0. set -eu : la première commande en échec arrête tout → Failed ;
           #   1. chown de l'arborescence (répare des objets git laissés root) ;
-          #   2. en django, umask 027 : fetch + reset --hard sur origin/main ;
+          #   2. en foxchess, umask 027, APRÈS le contrôle de l'étape 3 : fetch + reset --hard
+          #      sur le SHA validé par la CI (pas origin/main, qui a pu avancer) ;
           #   3. en root : refus si le SHA n'est pas un ancêtre de refs/heads/main
           #      (historique complet de main dans le miroir), puis unités systemd, script de configuration et nginx
           #      installés depuis le BLOB GIT VALIDÉ (miroir de root, au SHA), jamais depuis l'arbre
-          #      modifiable par django (§3.10) ; nginx -t, sinon retour arrière ;
+          #      modifiable par l'application (§3.10) ; nginx -t, sinon retour arrière ;
           #      la minuterie de purge activée (idempotent) ; le SHA déployé écrit dans
-          #      /var/lib/fleet-deploy/foxChess.release.env (root, hors de portée de django),
+          #      /var/lib/fleet-deploy/foxChess.release.env (root, hors de portée de l'application),
           #      lu par les unités (EnvironmentFile=-) : SENTRY_RELEASE (audit M11) ;
-          #   4. en django : ssm-deploy.sh (pip, migrate, collectstatic, restart) ;
-          #   5. normalisation finale des droits : 750 / 640, groupe www-data.
-          #      chown -R -h ne suit aucun lien planté par django ; le chmod tourne
-          #      EN DJANGO (root n'écrit jamais à travers l'arbre de django, §3.10).
-          A=/var/www/django_websites/foxChess
+          #   4. /run/foxchess/.env relu depuis SSM, puis en foxchess : ssm-deploy.sh
+          #      (pip, migrate, collectstatic), puis redémarrage par root (aucun sudo) ;
+          #   5. normalisation finale des droits : 750 / 640, à foxchess seul.
+          #      chown -R -h ne suit aucun lien planté par l'application ; le chmod tourne
+          #      EN FOXCHESS (root n'écrit jamais à travers cet arbre, §3.10).
+          A=/srv/foxchess/foxChess
           # Les blobs installés par root viennent du MIROIR NU DE ROOT
           # (/var/lib/fleet-deploy, root:root 700), alimenté depuis GitHub (dépôt
-          # public, HTTPS anonyme) au SHA déployé — jamais du .git de l'arbre django (refs, config, hooks réécrivables par
-          # django → escalade vers root).
+          # public, HTTPS anonyme) au SHA déployé — jamais du .git de l'arbre de l'application (refs, config, hooks réécrivables par
+          # elle → escalade vers root).
           M=/var/lib/fleet-deploy/foxChess.git
           G="git --git-dir=$M show $SHA"
           cat > /tmp/ssm-params.json <<EOF
           {
             "commands": [
               "set -eu",
-              "chown -R -h django:www-data $A",
-              "sudo -u django bash -c 'umask 027; cd $A && git fetch --quiet && git reset --hard --quiet origin/main'",
+              "chown -R -h foxchess:foxchess $A",
               "install -d -m 700 -o root -g root /var/lib/fleet-deploy",
               "[ -d $M ] || git init --quiet --bare $M",
               "git --git-dir=$M rev-parse --is-shallow-repository | grep -qx false || git --git-dir=$M fetch --quiet --unshallow https://github.com/Foxugly/foxChess.git refs/heads/main",
@@ -86,17 +87,20 @@ jobs:
               "git --git-dir=$M cat-file -e $SHA^{commit}",
               "git --git-dir=$M fetch --quiet https://github.com/Foxugly/foxChess.git refs/heads/main",
               "git --git-dir=$M merge-base --is-ancestor $SHA FETCH_HEAD || { echo \"REFUS : $SHA n est pas sur main\" >&2; exit 1; }",
+              "sudo -u foxchess bash -c 'umask 027; cd $A && git fetch --quiet origin main && git reset --hard --quiet $SHA'",
               "$G:deploy/foxchess-env-fetch.service > /etc/systemd/system/foxchess-env-fetch.service",
               "$G:deploy/foxchess-gunicorn.service > /etc/systemd/system/foxchess-gunicorn.service",
               "$G:deploy/foxchess-purge.service > /etc/systemd/system/foxchess-purge.service",
               "$G:deploy/foxchess-purge.timer > /etc/systemd/system/foxchess-purge.timer",
               "$G:deploy/fetch-env-from-ssm.sh > /usr/local/sbin/foxchess-env-fetch.sh && chmod 0755 /usr/local/sbin/foxchess-env-fetch.sh && chown root:root /usr/local/sbin/foxchess-env-fetch.sh",
               "systemctl daemon-reload",
+              "/usr/local/sbin/foxchess-env-fetch.sh",
               "systemctl enable --now foxchess-purge.timer",
               "echo SENTRY_RELEASE=$SHA > /var/lib/fleet-deploy/foxChess.release.env.tmp && mv /var/lib/fleet-deploy/foxChess.release.env.tmp /var/lib/fleet-deploy/foxChess.release.env",
               "bash -c 'set -e; $G:deploy/nginx/foxchess.foxugly.com.conf > /etc/nginx/sites-available/foxchess.foxugly.com.new; cp -a /etc/nginx/sites-available/foxchess.foxugly.com /etc/nginx/sites-available/foxchess.foxugly.com.deploybak; mv /etc/nginx/sites-available/foxchess.foxugly.com.new /etc/nginx/sites-available/foxchess.foxugly.com; nginx -t || { mv /etc/nginx/sites-available/foxchess.foxugly.com.deploybak /etc/nginx/sites-available/foxchess.foxugly.com; exit 1; }; systemctl reload nginx'",
-              "sudo -u django bash $A/deploy/ssm-deploy.sh",
-              "chown -R -h django:www-data $A && sudo -u django chmod -R g-w,o-rwx $A"
+              "sudo -u foxchess bash $A/deploy/ssm-deploy.sh",
+              "systemctl restart foxchess-gunicorn.service",
+              "chown -R -h foxchess:foxchess $A && sudo -u foxchess chmod -R g-w,o-rwx $A"
             ],
             "executionTimeout": ["900"]
           }
