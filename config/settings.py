@@ -147,7 +147,8 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
-STATIC_ROOT = BASE_DIR / "staticfiles"
+# En production : /srv/foxchess/static, que nginx lit sans pouvoir lire le code.
+STATIC_ROOT = Path(os.environ.get("STATIC_ROOT") or BASE_DIR / "staticfiles")
 STATICFILES_DIRS = [BASE_DIR / "static"]
 # Noms hachés hors DEBUG (cache-busting, config/stockage.py). Les tests tournent
 # sans collectstatic, donc sans manifeste : stockage simple (voir plus bas).

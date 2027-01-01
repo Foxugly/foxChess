@@ -10,20 +10,20 @@
 #
 # Installé par le déploiement en /usr/local/sbin/foxchess-env-fetch.sh
 # (root:root 0755), depuis le blob git validé — jamais exécuté depuis
-# l'arborescence modifiable par django (OPERATIONS.md §3.10).
+# l'arborescence modifiable par l'application (OPERATIONS.md §3.10).
 set -euo pipefail
 
 PREFIX="${FOXCHESS_SSM_PREFIX:-/foxchess/prod}"
 REGION="${FOXCHESS_SSM_REGION:-eu-west-1}"
 OUT_DIR="${FOXCHESS_ENV_DIR:-/run/foxchess}"
 OUT_FILE="${FOXCHESS_ENV_FILE:-$OUT_DIR/.env}"
-OWNER="${FOXCHESS_ENV_OWNER:-django:www-data}"
+OWNER="${FOXCHESS_ENV_OWNER:-foxchess:foxchess}"
 
 echo "[fetch-env] prefix=$PREFIX region=$REGION out=$OUT_FILE"
 
 mkdir -p "$OUT_DIR"
 chmod 750 "$OUT_DIR"
-chown root:www-data "$OUT_DIR"
+chown root:foxchess "$OUT_DIR"
 
 TMP_FILE="$OUT_FILE.tmp"
 : > "$TMP_FILE"

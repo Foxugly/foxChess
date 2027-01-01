@@ -89,9 +89,9 @@ app `admin_2fa/`, ported from the fleet reference Poker_server). Players see not
 - **Lost phone / locked out** (on the box, as the app's own unit would run it):
 
   ```bash
-  sudo systemd-run --wait --pipe --quiet --uid=django --gid=www-data \
-    -p EnvironmentFile=/run/foxchess/.env -p WorkingDirectory=/var/www/django_websites/foxChess \
-    /var/www/django_websites/foxChess/.venv/bin/python manage.py admin_2fa_reset <email>
+  sudo systemd-run --wait --pipe --quiet --uid=foxchess --gid=foxchess \
+    -p EnvironmentFile=/run/foxchess/.env -p WorkingDirectory=/srv/foxchess/foxChess \
+    /srv/foxchess/foxChess/.venv/bin/python manage.py admin_2fa_reset <email>
   ```
 
   deletes the user's devices (re-enrolment at the next admin login); `--unlock` only clears the delay.
@@ -106,7 +106,9 @@ app `admin_2fa/`, ported from the fleet reference Poker_server). Players see not
 Fleet model (`OPERATIONS.md §3.11`): push to `main` → CI green → `deploy.yml` (OIDC →
 `foxchess-deploy` → SSM). Root installs units, the env-fetch script and the vhost **from its
 own bare mirror** `/var/lib/fleet-deploy/foxChess.git` at the pushed SHA; `deploy/ssm-deploy.sh`
-runs as django. sudoers, Stockfish, DB and first clone are root, out-of-band (`deploy/README.md`).
+runs as **`foxchess`**, the site's own Unix user (no sudo: root restarts gunicorn). Code in
+`/srv/foxchess/foxChess`, static files in `/srv/foxchess/static` (all nginx can read). Stockfish, DB and
+`deploy/box-setup.sh` are root, out-of-band (`deploy/README.md`).
 
 The venv runs on **`/usr/bin/python3.14`** (deadsnakes; the system `python3` stays 3.12).
 `ssm-deploy.sh` checks the venv's version before `pip install`: on a mismatch it rebuilds `.venv`

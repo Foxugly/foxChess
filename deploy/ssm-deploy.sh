@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 #
 # foxChess — étape applicative du déploiement, lancée par SSM en tant que
-# django (voir .github/workflows/deploy.yml), après le `git reset` sur
+# foxchess (voir .github/workflows/deploy.yml), après le `git reset` sur
 # origin/main et l'installation, par root, des unités et de nginx.
 #
-# Dépendances, migrations, fichiers statiques, redémarrage.
+# Dépendances, migrations, fichiers statiques. Le redémarrage est fait par root
+# juste après : l'utilisateur foxchess n'a aucun droit sudo.
 set -euo pipefail
 umask 027
 
-APP=/var/www/django_websites/foxChess
+APP=/srv/foxchess/foxChess
 ENV_FILE=/run/foxchess/.env
 cd "$APP"
 
@@ -58,9 +59,9 @@ while IFS='=' read -r cle valeur || [ -n "$cle" ]; do
   export "$cle=$valeur"
 done < "$ENV_FILE"
 
+export STATIC_ROOT=/srv/foxchess/static
 .venv/bin/python manage.py migrate --noinput
 .venv/bin/python manage.py collectstatic --noinput --verbosity 0
 .venv/bin/python manage.py check --deploy --fail-level ERROR
 
-sudo /bin/systemctl restart foxchess-gunicorn
-echo "[ssm-deploy] foxChess $(git rev-parse --short HEAD) déployé."
+echo "[ssm-deploy] foxChess $(git rev-parse --short HEAD) prêt."
