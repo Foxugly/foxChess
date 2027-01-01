@@ -54,7 +54,8 @@ jobs:
           # un succès dès que le chown final réussissait. `sh` (dash) : pas de pipefail.
           #   0. set -eu : la première commande en échec arrête tout → Failed ;
           #   1. chown de l'arborescence (répare des objets git laissés root) ;
-          #   2. en foxchess, umask 027 : fetch + reset --hard sur origin/main ;
+          #   2. en foxchess, umask 027, APRÈS le contrôle de l'étape 3 : fetch + reset --hard
+          #      sur le SHA validé par la CI (pas origin/main, qui a pu avancer) ;
           #   3. en root : refus si le SHA n'est pas un ancêtre de refs/heads/main
           #      (historique complet de main dans le miroir), puis unités systemd, script de configuration et nginx
           #      installés depuis le BLOB GIT VALIDÉ (miroir de root, au SHA), jamais depuis l'arbre
@@ -79,7 +80,6 @@ jobs:
             "commands": [
               "set -eu",
               "chown -R -h foxchess:foxchess $A",
-              "sudo -u foxchess bash -c 'umask 027; cd $A && git fetch --quiet && git reset --hard --quiet origin/main'",
               "install -d -m 700 -o root -g root /var/lib/fleet-deploy",
               "[ -d $M ] || git init --quiet --bare $M",
               "git --git-dir=$M rev-parse --is-shallow-repository | grep -qx false || git --git-dir=$M fetch --quiet --unshallow https://github.com/Foxugly/foxChess.git refs/heads/main",
@@ -87,6 +87,7 @@ jobs:
               "git --git-dir=$M cat-file -e $SHA^{commit}",
               "git --git-dir=$M fetch --quiet https://github.com/Foxugly/foxChess.git refs/heads/main",
               "git --git-dir=$M merge-base --is-ancestor $SHA FETCH_HEAD || { echo \"REFUS : $SHA n est pas sur main\" >&2; exit 1; }",
+              "sudo -u foxchess bash -c 'umask 027; cd $A && git fetch --quiet origin main && git reset --hard --quiet $SHA'",
               "$G:deploy/foxchess-env-fetch.service > /etc/systemd/system/foxchess-env-fetch.service",
               "$G:deploy/foxchess-gunicorn.service > /etc/systemd/system/foxchess-gunicorn.service",
               "$G:deploy/foxchess-purge.service > /etc/systemd/system/foxchess-purge.service",

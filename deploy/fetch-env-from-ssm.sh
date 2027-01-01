@@ -29,6 +29,8 @@ TMP_FILE="$OUT_FILE.tmp"
 : > "$TMP_FILE"
 chmod 640 "$TMP_FILE"
 
+# Par l'entrée standard, jamais en argument : `ps` montre les arguments à tous
+# les utilisateurs de la machine.
 OUT=$(aws ssm get-parameters-by-path \
   --region "$REGION" \
   --path "$PREFIX" \
@@ -36,10 +38,10 @@ OUT=$(aws ssm get-parameters-by-path \
   --with-decryption \
   --output json)
 
-python3 -c '
+printf '%s' "$OUT" | python3 -c '
 import json, sys
-prefix, out_path, payload = sys.argv[1:4]
-data = json.loads(payload)
+prefix, out_path = sys.argv[1:3]
+data = json.load(sys.stdin)
 n = 0
 with open(out_path, "a", encoding="utf-8") as f:
     for p in data.get("Parameters", []):
@@ -52,7 +54,7 @@ with open(out_path, "a", encoding="utf-8") as f:
         f.write(f"{key}={value}\n")
         n += 1
 print(f"[fetch-env] wrote {n} entries to staging file", file=sys.stderr)
-' "$PREFIX" "$TMP_FILE" "$OUT"
+' "$PREFIX" "$TMP_FILE"
 
 COUNT=$(grep -c '=' "$TMP_FILE" || true)
 if [ "$COUNT" -eq 0 ]; then
