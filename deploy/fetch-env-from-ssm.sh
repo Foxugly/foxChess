@@ -13,6 +13,11 @@
 # l'arborescence modifiable par l'application (OPERATIONS.md §3.10).
 set -euo pipefail
 
+# Toujours le rôle de la machine : lancé par le déploiement, HOME=/root ferait
+# prendre à aws les identifiants de /root/.aws (certbot), sans droit sur SSM.
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_PROFILE
+export AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_CONFIG_FILE=/dev/null
+
 PREFIX="${FOXCHESS_SSM_PREFIX:-/foxchess/prod}"
 REGION="${FOXCHESS_SSM_REGION:-eu-west-1}"
 OUT_DIR="${FOXCHESS_ENV_DIR:-/run/foxchess}"
